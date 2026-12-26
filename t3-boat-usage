@@ -151,10 +151,14 @@ PY
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
 }
 
+systemd_quote() { # in a command, systemd gives \, ", %, and $ a meaning
+  printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"]/\\&/g; s/%/%%/g; s/\$/$$/g')"
+}
+
 listen_systemd() {
-  local script
-  # In a command, systemd gives \, ", %, and $ a meaning, so escape them in the folder's name.
-  script=$(printf '%s' "$ROOT/lib/card.py" | sed 's/[\\"]/\\&/g; s/%/%%/g; s/\$/$$/g')
+  local python script
+  python=$(systemd_quote "$(command -v python3)")
+  script=$(systemd_quote "$ROOT/lib/card.py")
   mkdir -p "$UNITS"
   cat >"$UNITS/$LABEL.socket" <<EOF
 # Written by t3-boat-usage.
@@ -176,7 +180,7 @@ Description=Boat usage for T3 Code's Limits page (one request)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/bin/env python3 -B "$script"
+ExecStart=/usr/bin/env $python -B $script
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal

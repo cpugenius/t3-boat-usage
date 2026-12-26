@@ -24,7 +24,7 @@ cd t3-boat-usage
 ./t3-boat-usage install
 ```
 
-Open **Usage > Limits** in T3 and press refresh. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then `./t3-boat-usage install` again.
+Open **Usage > Limits** in T3. The card shows up within a few seconds, with no restart. If T3 asks "Show agent usage?", answer that first, because the question covers the page. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then `./t3-boat-usage install` again.
 
 | Command | What it does |
 | --- | --- |

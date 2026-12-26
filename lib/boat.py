@@ -32,6 +32,8 @@ def find_boat_binary() -> str | None:
     for candidate in (
         os.path.join(home, ".local", "bin", "boat"),
         os.path.join(home, ".ascii", "bin", "boat"),
+        "/opt/homebrew/bin/boat",
+        "/usr/local/bin/boat",
     ):
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
