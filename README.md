@@ -1,0 +1,83 @@
+# t3-boat-usage
+
+See your [Boat](https://boat.dev) credit, running VMs, active CI jobs, and plan limits on [T3 Code](https://github.com/pingdotgg/t3code)'s **Usage > Limits** page, next to your Claude and Grok limits.
+
+![The Boat card on T3 Code's Limits page, under the Claude and Grok cards](docs/desktop.png)
+
+The names in these pictures are made up.
+
+## What you need
+
+- T3 Code 0.1.17 or 0.1.18, the two versions I tested.
+- Linux with systemd, or macOS.
+- Python 3.9 or newer. There is nothing else to install.
+- The `boat` command, signed in with `boat login`. A key made with `boat api-key create <name> --preset ci` can also read everything the card shows.
+- One of your own T3 themes, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version.
+
+## Install
+
+Run this on the machine where T3 Code's server runs:
+
+```bash
+git clone https://github.com/cpugenius/t3-boat-usage
+cd t3-boat-usage
+./t3-boat-usage install
+```
+
+Open **Usage > Limits** in T3 and press refresh. Keep the folder, because T3 gets its numbers from the code in it. To update, run `git pull` and then `./t3-boat-usage install` again.
+
+| Command | What it does |
+| --- | --- |
+| `./t3-boat-usage install` | Adds the card on this machine |
+| `./t3-boat-usage style` | Adds only the look, for a machine whose T3 shows another machine's card |
+| `./t3-boat-usage remove` | Undoes all of it |
+| `./t3-boat-usage print` | Prints the answer T3 gets, and changes nothing |
+
+Install it on one machine only. T3's Limits page combines every connected machine, so a second install shows a second card.
+
+## How to read it
+
+- **Credit bar.** The bar is the plan credit you have left. The white line is how much of the month is left. If the bar ends before the line, you are spending faster than the month passes.
+- **Amber.** The credit bar turns amber when plan credit and wallet together are under $5. A plan limit with 10% or less left moves to an amber "Almost used up" list.
+- **VMs.** Each line is a VM you started and the time it stops. The next one to stop is first. VMs that Boat started for CI are only counted.
+- **Warnings.** The card warns about a VM with auto-stop turned off, a VM in trouble, a CI job that Boat refused or paused, a payment that is past due, and anything it could not read. A CI job that ran and failed is only counted.
+
+![The card with warnings, low credit, and limits that are almost used up](docs/warnings.png)
+
+## On your phone
+
+T3's phone app draws sources like this one as plain text, and takes no css. So the text carries its own bar and dots there. This picture is a drawing made to match the app, not a screenshot.
+
+<img src="docs/phone.png" width="400" alt="The card as plain text, with a bar of blue squares and green dots for running VMs">
+
+## How it works
+
+T3 Code can poll an "HTTP quota source", a local address that answers with percentages. `install` sets up three things:
+
+1. systemd or launchd listens on `127.0.0.1:8791`. Each request starts `lib/card.py`, which runs five read-only `boat` commands, answers, and exits. Nothing keeps running in between.
+2. T3's `settings.json` gets a usage source named `boat`. The script saves a backup next to the file first.
+3. Your own T3 themes get `lib/card.css`, between two marker comments. The script backs up each theme the first time. `remove` takes the css out again.
+
+T3 polls every 5 minutes by default, so a short CI job may never show as active.
+
+The answer contains the names of your VMs, repos, and CI jobs. It has no password. It listens only on your own machine and refuses requests for any other host name, but any program or user on that machine can read it.
+
+Set `T3_BOAT_PORT` to use another port, and `T3CODE_HOME` if T3's home folder is not `~/.t3`.
+
+## Known limits
+
+- The css finds the card by the shape of T3's page. If a T3 update changes that, the card falls back to plain text or looks wrong until the css is fixed.
+- The css also applies to any other HTTP quota source you add, and it will look wrong there.
+- Boat reports when the billing period ends but not when it starts, so the pace line assumes it started one calendar month earlier.
+- I tested it on Boat's $20 and $100 plans. The hourly VM prices are in `lib/boat.py`, as of December 2026.
+- It does not support Windows.
+
+## Develop
+
+```bash
+python3 -I tests/test_card.py
+```
+
+`lib/card.css` contains two small fonts that draw nothing and only set character widths. `tools/make_fonts.py` builds them.
+
+This is a personal project. It is not made or endorsed by Boat or T3 Code. MIT license.

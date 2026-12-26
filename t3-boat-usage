@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# Show your Boat (boat.dev) credit, VMs, CI jobs, and plan limits on T3 Code's Usage > Limits page.
+#
+#   ./t3-boat-usage install   add the card on this machine (Linux with systemd, or macOS)
+#   ./t3-boat-usage style     add only the look, for a machine that shows another machine's card
+#   ./t3-boat-usage remove    undo all of it
+#   ./t3-boat-usage print     print the answer T3 gets, and change nothing
+#
+# `install` makes systemd or launchd listen on 127.0.0.1:8791 and run lib/card.py once per T3 request, adds a
+# "boat" usage source to T3's settings, and appends lib/card.css to your own T3 themes. T3 needs no restart.
+# The listener runs the code in this folder, so keep it. It is safe to run any of these again.
+#
+# T3_BOAT_PORT sets another port. T3CODE_HOME is T3's home folder, ~/.t3 if unset.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+PORT="${T3_BOAT_PORT:-8791}"
+URL="http://127.0.0.1:$PORT/quota"
+USERDATA="${T3CODE_HOME:-$HOME/.t3}/userdata"
+SETTINGS="$USERDATA/settings.json"
+THEMES="$USERDATA/themes"
+UNITS="$HOME/.config/systemd/user"
+LABEL="t3-boat-usage"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+export PYTHONUTF8=1 # labels and theme names are not ASCII, and the locale may be
+
+usage() {
+  sed -n '4,7s/^#  *//p' "$0" >&2
+  exit 2
+}
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+t3_source() { # t3_source <url, or empty to remove>
+  python3 - "$SETTINGS" "$1" <<'PY'
+import json, os, shutil, sys, tempfile, time
+path, url = sys.argv[1:]
+path = os.path.realpath(path)  # so replacing it keeps a symlink
+settings, mode = {}, 0o600  # T3 writes the file when you first change a setting
+if os.path.exists(path):
+    mode = os.stat(path).st_mode & 0o777
+    with open(path, encoding="utf-8") as f:
+        settings = json.load(f)
+if not isinstance(settings.get("usageLimitSources"), dict):
+    settings["usageLimitSources"] = {}
+sources = settings["usageLimitSources"]
+before = sources.get("boat")
+if url:
+    sources["boat"] = {"kind": "http", "label": "Boat", "url": url, "enabled": True}
+else:
+    sources.pop("boat", None)
+if sources.get("boat") == before:
+    print("T3 settings: no change")
+    raise SystemExit
+if os.path.exists(path):
+    shutil.copy2(path, path + ".bak-t3-boat-usage-" + time.strftime("%Y%m%d%H%M%S"))
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings.")
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    json.dump(settings, f, indent=2, ensure_ascii=False)
+    f.write("\n")
+os.chmod(tmp, mode)
+os.replace(tmp, path)
+print("T3 settings: Boat usage source %s" % ("added" if url else "removed"))
+PY
+}
+
+t3_style() { # t3_style <css file, or empty to remove>
+  python3 - "$THEMES" "$1" <<'PY'
+import glob, json, os, re, shutil, sys, tempfile, time
+themes, css_file = sys.argv[1:]
+START = "/* t3-boat-usage: start. ./t3-boat-usage replaces everything from here to the end line. */"
+END = "/* t3-boat-usage: end */"
+MAX_CSS = 100_000  # T3 refuses a theme with more
+FAMILY = r"""(?:"[^"\\\n]*"|'[^'\\\n]*'|var\(--[\w-]+\)|-?[A-Za-z_][\w-]*(?:\s+-?[A-Za-z_][\w-]*)*)"""
+def body_font(css):
+    """The font-family that a theme's last top-level `body` rule sets, or T3's own font. It accepts only a plain
+    list of names, because anything else could break the card's css, and then the phone's marks would show."""
+    font, depth = "var(--font-sans)", 0
+    # Drop comments, and make a brace or semicolon inside quotes a backslash, which FAMILY refuses.
+    css = re.sub(r"""/\*.*?\*/|"[^"\n]*"|'[^'\n]*'""", lambda m: " " if m[0][0] == "/" else re.sub("[{};]", r"\\", m[0]), css, flags=re.S)
+    for chunk in css.split("}"):
+        rule, _, declarations = chunk.rpartition("{")
+        depth += chunk.count("{")
+        if depth == 1 and "body" in [part.strip() for part in rule.split(";")[-1].split(",")]:
+            for declaration in declarations.split(";"):
+                name, _, value = declaration.partition(":")
+                value = re.sub(r"\s*!important$", "", value.strip())
+                usable = re.fullmatch(FAMILY + r"(?:\s*,\s*" + FAMILY + ")*", value)
+                keyword = value.lower() in ("inherit", "initial", "unset", "revert", "revert-layer")
+                if name.strip().lower() == "font-family" and usable and not keyword:
+                    font = value
+        depth = max(0, depth - 1)
+    return font
+block = ""
+if css_file:
+    with open(css_file, encoding="utf-8") as f:
+        block = "\n" + START + "\n" + f.read().strip() + "\n" + END
+paths = sorted(glob.glob(os.path.join(glob.escape(themes), "*.json")))
+if block and not paths:
+    print("T3 themes: this machine has none of its own, and T3's built-in themes take no css, so the card stays plain text")
+for path in paths:
+    name = os.path.basename(path)
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+        theme = json.loads(raw)
+        css = theme.get("css", "")
+        rest = re.sub("\n?" + re.escape(START) + ".*?" + re.escape(END), "", css, flags=re.S)
+    except (OSError, ValueError, AttributeError, TypeError) as error:
+        print("T3 theme %s: skipped, not a theme file (%s)" % (name, error))
+        continue
+    new = rest + block.replace("--boat-font: var(--font-sans);", "--boat-font: %s;" % body_font(rest))
+    if new == css:
+        print("T3 theme %s: no change" % name)
+        continue
+    if block and len(new) > MAX_CSS:
+        print("T3 theme %s: skipped, its css would pass T3's limit of %d characters" % (name, MAX_CSS))
+        continue
+    if new:
+        theme["css"] = new
+    else:
+        theme.pop("css", None)
+    if rest == css:  # first time: keep the file as it was
+        shutil.copy2(path, os.path.join(os.path.dirname(themes), name + ".bak-t3-boat-usage-" + time.strftime("%Y%m%d%H%M%S")))
+    target = os.path.realpath(path)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".t3-boat-usage.")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(theme, indent=2, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))
+    os.chmod(tmp, os.stat(target).st_mode & 0o777)
+    os.replace(tmp, target)
+    print("T3 theme %s: Boat card style %s" % (name, "added" if block else "removed"))
+PY
+}
+
+listen_launchd() {
+  mkdir -p "$(dirname "$PLIST")"
+  python3 - "$PLIST" "$LABEL" "$(command -v python3)" "$ROOT/lib/card.py" "$PORT" <<'PY'
+import plistlib, sys
+path, label, python, script, port = sys.argv[1:]
+with open(path, "wb") as f:
+    plistlib.dump({
+        "Label": label,
+        "ProgramArguments": [python, "-B", script],
+        "Sockets": {"Listeners": {"SockNodeName": "127.0.0.1", "SockServiceName": port}},
+        "inetdCompatibility": {"Wait": False},
+    }, f)
+PY
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$PLIST"
+}
+
+listen_systemd() {
+  local script
+  # In a command, systemd gives \, ", %, and $ a meaning, so escape them in the folder's name.
+  script=$(printf '%s' "$ROOT/lib/card.py" | sed 's/[\\"]/\\&/g; s/%/%%/g; s/\$/$$/g')
+  mkdir -p "$UNITS"
+  cat >"$UNITS/$LABEL.socket" <<EOF
+# Written by t3-boat-usage.
+[Unit]
+Description=Boat usage for T3 Code's Limits page
+
+[Socket]
+ListenStream=127.0.0.1:$PORT
+Accept=yes
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target
+EOF
+  cat >"$UNITS/$LABEL@.service" <<EOF
+# Written by t3-boat-usage. Answers one request and exits.
+[Unit]
+Description=Boat usage for T3 Code's Limits page (one request)
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/bin/env python3 -B "$script"
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+RuntimeMaxSec=30
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --quiet "$LABEL.socket"
+  systemctl --user restart "$LABEL.socket"
+}
+
+[ $# -eq 1 ] || usage
+case "$1" in install | style | remove | print) ;; *) usage ;; esac
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 9))' || fail "This needs python3 3.9 or newer."
+[ "$1" != print ] || exec python3 -B "$ROOT/lib/card.py" --print
+[ -d "$USERDATA" ] || fail "No T3 Code data in $USERDATA. Set T3CODE_HOME if T3's home folder is somewhere else."
+
+case "$1" in
+  style)
+    t3_style "$ROOT/lib/card.css"
+    ;;
+  remove)
+    t3_source ""
+    t3_style ""
+    if [ "$(uname -s)" = Darwin ]; then
+      launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+      rm -f "${PLIST:?}"
+    else
+      systemctl --user disable --now "$LABEL.socket" 2>/dev/null || true
+      rm -f "${UNITS:?}/${LABEL:?}.socket" "${UNITS:?}/${LABEL:?}@.service"
+      systemctl --user daemon-reload
+    fi
+    echo "Removed the listener."
+    ;;
+  install)
+    [[ "$PORT" =~ ^[0-9]+$ ]] || fail "T3_BOAT_PORT must be a number."
+    case "$(uname -s)" in
+      Darwin) listen_launchd ;;
+      Linux) listen_systemd ;;
+      *) fail "This works on Linux with systemd and on macOS." ;;
+    esac
+    curl -fsS --max-time 15 "$URL" | python3 -c '
+import json, sys
+print("Boat says:")
+for account in json.load(sys.stdin)["accounts"]:
+    print("    " + " ".join(account["label"].split()))' || fail "The listener on $URL did not answer. Run ./t3-boat-usage print to see why."
+    t3_source "$URL"
+    t3_style "$ROOT/lib/card.css"
+    ;;
+esac

@@ -1,0 +1,457 @@
+/* The Boat card on T3's Usage > Limits page. ./t3-boat-usage appends this file to your T3 themes.
+
+   T3 draws an HTTP quota source as section > h2 + div... Each div is one account: an h3 with its label, then
+   one div per window, with the window's label and "N% left" as its two spans. Css can see only that structure,
+   so build() in lib/card.py sends a fixed order:
+     warnings | credit | VM count | VM list | CI count | CI job lists | last 7 days | almost used up | plan limits
+   The first account with a window is credit. The VM list has one too, "VMs at once", and when there is no list
+   the VM count has it. The last account without a window is "last 7 days". When Boat's limits were not read, no
+   account has a window, and the card is one plain list.
+   T3's phone app ignores this file and shows the same text as plain rows. */
+
+/* A font without ink. U+2800, A, O, P, or U followed by variation selector 17 + N is N/100 em wide, and every
+   other character here is 0. build() puts such pairs in a label, so css can draw them as wide as the percent. */
+@font-face {
+  font-family: "Boat Bar";
+  src: url(data:font/woff2;base64,d09GMgABAAAAAAS8AAoAAAAAFXAAAARvAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAoWQKFIIKATYCJAODHAuBUAAEIAVjByAb5hRRVHB6R0UthpuY8EWCbath/QnAM0fDlaIhREZiGbGIxMH3uX5H94UwgINadTReBALAgP35zwN1oxhyXqgfgYICuySsRBMNqMnNdvo/mvBEpr7zxALJOJRAujzjBAILUGIJNCzl9OCbjJAHDjn+oQXIQURu45KgyL7N2k1GV1HxEyc01EDYARRtADi7RZ8h1ef/3FZPJOKkPqBQ6IGGRDsl0EMDv9FMEynt5/Y+rP//16c93f8v9f7/GxGaAYg11IrWL9m0VRBAgw2nLrL9UJ2N7g5Mr2L7adw1bI3XCPyWJGgzwg4m6gLi7iXpLdJ+n+wadSBvLEXLUbY1VUdQdylND9H2Pl3/TH+NuzI0ibGVmdqBuWNZuoq1x9n6ZPZrEhz14mw6V2twtytPJ/F2PV/PQF/Of00bCdRfsDlCrSvcXiKdLtotYr0o3ndLXLPmkg2RaqF0G8m0v2znyHWnfK8p9POK17yNUiOVW0qlzVU7RK0L1btPo7c1+2Ota9FRu3E6La/bNnodqd9lBq30sGEfGPXvxre6mTTZtFXM2tG84yy62rInrPp069tpU2/bZti1pn27OXSyYzc49axzX+1yp7FrA9ya6956Hu3t2Rle/61jIh6F+OUzUfEz9IiKgxlRcbAjKg5uRMXBG1Fx8EdUHIIRFYdwRMUhGlFxiEdUHJIRFYd0RMUhG1FxyEfUQzGiHsoR9VCNqId6RD00I+qhHVEP3Yh66EfUwzCiHsYR9TCNqId5RD0sI+phHVEP24h62EfUwzGiHs4R9XCNqId7RD08I+rhHVEP34h6QgiRi39EPQIj6hEcUY/QiHqER9QjMqIe0RH1iI2oR3xEPRIj6pEcUY/UiHqkR9QjM6Ie2RH1yI2oR35EPQoj6lEcUY/SiHqUR9SjMqIe1RH1qI2oOOojKo7GiIqjOaLiaI2oONojKo7OiIqjO6Li6I2oOPojKo7BiIpjOKLiGI2oOMYjKo7JiIpjOqLinDlz5iyYj6g4FiMqjuWIimM1ouJcu3btOrEZUXFsR1QcuxEVx35ExXEYUXEcR1QcpxEVx3lExXEZUXFcR1QctxEVx31ExfEYUXE8R1QcrxEVx3tExfEZUSGe+qsANgfPESg0ALQBIcIVpEazM3cEgue3LW5zbT3jV37RX/YZeMMB1ddMM5QE4VLyX/z/WzMBwM2JbibN0AG9MATjMAOLsALWwibYDnvgIByD03ABrsItuA9P8BLv8Bk/8JdoQIhWhOhC9CNGEJOIOWIpsYpYT2whdhL7iMPECeIscYm4TtwhHopn4rX4IL6KX4j/yCaEbEf2IAeRY8hp5AK5nFxDbiS3kbvJA+RR8hR5nrxC3iTvkY/lC/lWfpLf5R9UEqoFoTpRfahh1ARqFrWEWkmtozZTO6i91CHqOHWGukhdo25TD9RT9Uq9V18IbK4ESAAANDBJgNAEAVJjTZRoICBCG61bSa30fu/lefedvtUnzLO9De2ij3k2tJOVbGpzu9pm1JcAAAAA);
+  unicode-range: U+20-7E, U+B7, U+2005, U+2800, U+E0100-E0164;
+}
+
+/* The phone app has no css, so build() draws a bar, dots, and indents for it out of characters. This font makes
+   them 0 wide. Its range leaves out the plain space, so it never becomes the font that sets the line height. */
+@font-face {
+  font-family: "Boat Hide";
+  src: url(data:font/woff2;base64,d09GMgABAAAAAAFoAAoAAAAAAyAAAAEeAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAgWwKFDQBNgIkAwYLBgAEIAVmByAbhQJQLgps9wmtuBEtp1fmIrz8YDw83Ps7992/dmVrAqWLIkhw4piaWGDpBtkayKLeN1Vch+t2nI5HiqSU0pY4PM9lgd3h4ubnVD1unposA6AltRENyO4DnF7wJM8hF7cuCbOHEUWYxd0iiStVFbU/RKFBBVjXAWazLHO2RM66AwDMgkRiUgpe0MIOsg30NBRqsznbXLKUS1uryhIf//z//HuNl/+X2yEAAB1wBGgxm+kEs00jWCJDMnMrnGCVEeIXBaSI4XULClBBIClxAEFGTGhdA4Hg+dzW77uR+QW7SzeHQIeWFlIBgvnRvvzREkgelELCUABorGJNgNBEgEJdU4pKUxgZsCr0zC/VuNj0u/pxYrmHbWshqVS+4Q5qAAAA);
+  unicode-range: U+2003, U+2009, U+2500, U+2503, U+2542, U+2800, U+1F7E1-1F7E2, U+1F7E6-1F7E7;
+}
+
+section.rounded-xl.border.p-4:has(> div.space-y-1 > h3) {
+  --boat-fill: var(--chart-2, var(--info));
+  --boat-line: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  --boat-hair: linear-gradient(color-mix(in srgb, var(--border) 40%, transparent) 0 0) no-repeat;
+  --boat-radius: var(--radius-lg, 0.5rem);
+  --boat-font: var(--font-sans); /* t3-boat-usage puts a theme's own body font here */
+  --boat-names: 12.5rem; /* the left column, so rows start where T3's own bars do */
+  container-type: inline-size;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-variant-numeric: tabular-nums;
+
+  & > *,
+  & > div > * {
+    margin: 0 !important;
+  }
+
+  /* Icon and name, like the Claude and Grok headers. */
+  & > h2 {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--foreground);
+
+    &::before {
+      content: "";
+      width: 1.25rem;
+      height: 1.25rem;
+      background: var(--foreground);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11 2.5 4.5 14H11z M12.5 5v9h6z' /%3E%3Cpath d='M2.5 15.5h19l-2.6 4.2a1.6 1.6 0 0 1-1.4.8h-11a1.6 1.6 0 0 1-1.4-.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+  }
+
+  /* Every label: a title line, then quiet details. */
+  & > div {
+    --boat-bar: color-mix(in srgb, var(--boat-fill) var(--boat-mix, 38%), var(--background));
+    --boat-track: repeating-linear-gradient(135deg, transparent 0 1px, color-mix(in srgb, var(--boat-fill) calc(var(--boat-mix, 38%) * 0.58), transparent) 1px 2px, transparent 2px 3.5px);
+
+    & > h3 {
+      font-family: "Boat Hide", var(--boat-font);
+      font-weight: 400;
+      line-height: 1.25rem;
+      white-space: pre-line;
+      overflow-wrap: anywhere;
+      color: var(--muted-foreground);
+
+      &::first-line {
+        font-weight: 500;
+        color: var(--foreground);
+      }
+    }
+  }
+
+  /* Warnings share one amber box. The label's own sign is for the phone, so an icon replaces it. */
+  &:has(> div > div) > div:not(:has(> div), :nth-child(1 of :has(> div)) ~ *),
+  &:not(:has(> div > div)) > h2 + div {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 0.5rem;
+    padding: 0.1875rem 1rem;
+    border: 0 solid color-mix(in srgb, var(--warning) 45%, transparent);
+    border-inline-width: 1px;
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 1rem;
+      height: 1.25rem;
+      background: var(--warning);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5c.4 0 .8.2 1 .6l6 10.6c.4.8-.1 1.8-1 1.8H2c-.9 0-1.4-1-1-1.8L7 2.1c.2-.4.6-.6 1-.6zM7.2 5.5l.2 4.5h1.2l.2-4.5zM8 11a.9.9 0 1 0 0 1.8A.9.9 0 0 0 8 11z'/%3E%3C/svg%3E") center / 1rem no-repeat;
+    }
+    & > h3,
+    & > h3::first-line {
+      font-weight: 400;
+      color: var(--foreground);
+    }
+    & > h3::first-letter {
+      float: left;
+      font-size: 0;
+    }
+    h2 + & {
+      margin-top: 0.75rem !important;
+      padding-top: 0.625rem;
+      border-top-width: 1px;
+      border-start-start-radius: var(--boat-radius);
+      border-start-end-radius: var(--boat-radius);
+    }
+    &:has(+ div > div),
+    &:not(:has(~ div > div)) {
+      padding-bottom: 0.625rem;
+      border-bottom-width: 1px;
+      border-end-start-radius: var(--boat-radius);
+      border-end-end-radius: var(--boat-radius);
+    }
+  }
+
+  /* Credit, a VM count without a list, and the limits are a card each. */
+  & > :nth-child(1 of :has(> div)),
+  & > :nth-child(1 of :has(> div)) + :has(> div),
+  & > :nth-last-child(1 of :not(:has(> div))) ~ div {
+    display: grid;
+    grid-column: 1 / -1;
+    margin-top: 0.75rem !important;
+    padding: 0.875rem 1rem;
+    border: var(--boat-line);
+    border-radius: var(--boat-radius);
+  }
+
+  /* Credit, VM count, CI count: the title is a big number. The only plain space in these labels stands before
+     the details, and it is too wide for the line, so the details start a new one. */
+  & > :nth-child(1 of :has(> div)),
+  & > :nth-child(1 of :has(> div)) + div,
+  & > :nth-child(1 of :has(> div)) + div + div:not(:has(> div)),
+  & > :nth-child(1 of :has(> div)) + div + :has(> div) + div {
+    & > h3 {
+      word-spacing: 100cqw;
+
+      &::first-line {
+        font-size: 1.875rem;
+        font-weight: 600;
+        line-height: 2.25rem;
+      }
+    }
+  }
+
+  /* Last 7 days */
+  &:has(> div > div) > :nth-last-child(1 of :not(:has(> div))) > h3::first-line {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+
+  /* Credit's label ends with the phone's bar, an empty line here. Its first window is the bar: the first letter
+     is as wide as the credit left, and the text after it as the month left, so the pace line stands at its end.
+     A second window, sent only when the credit is low, turns the bar amber. */
+  & > :nth-child(1 of :has(> div)) {
+    & > h3 {
+      margin-bottom: -1.25rem !important;
+    }
+    &:has(> div ~ div) {
+      --boat-fill: var(--warning);
+      --boat-mix: 60%;
+    }
+    &::before {
+      content: "Plan credit";
+      font-size: 0.875rem;
+      font-weight: 500;
+      line-height: 1.5rem;
+      color: var(--foreground);
+    }
+    & > div {
+      container-type: inline-size;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      font-size: 0.75rem;
+      line-height: 1rem;
+
+      & > span {
+        position: relative;
+        align-self: flex-end;
+      }
+      & > span:first-child {
+        align-self: stretch;
+        height: 2rem;
+        overflow: hidden;
+        border-radius: var(--radius-md, 0.375rem);
+        font: 100cqi / 0 "Boat Bar";
+        text-rendering: geometricPrecision; /* no rounding of the font's widths */
+        white-space: nowrap;
+        color: transparent;
+        background: var(--boat-track);
+
+        &::first-letter {
+          float: left;
+          margin-right: -300%;
+          padding: 1rem 0;
+          border-radius: var(--radius-md, 0.375rem);
+          background: var(--boat-bar);
+        }
+        &::after {
+          content: "";
+          position: absolute;
+          top: 0;
+          width: 6px;
+          height: 2rem;
+          margin-left: -6px;
+          background: linear-gradient(var(--foreground) 0 0) center / 2px calc(100% - 4px) no-repeat, var(--background);
+        }
+      }
+    }
+    & > div ~ div {
+      visibility: hidden;
+    }
+  }
+
+  /* The VM list */
+  & > :nth-child(1 of :has(> div)) + div + :has(> div) > h3 {
+    color: var(--foreground);
+
+    &::first-line {
+      font-weight: 400;
+    }
+  }
+
+  /* A limit is its label, a slim bar, and "N% left". The label's first letter is the bar. Its negative margin
+     keeps the text from making room for it. Those almost used up come first and in amber. */
+  & > :nth-last-child(1 of :not(:has(> div))) ~ div:not(:last-child) {
+    --boat-fill: var(--warning);
+    --boat-mix: 60%;
+  }
+  & > :nth-child(n + 2 of :has(> div)) {
+    & > div {
+      container-type: inline-size;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      padding: 0.375rem 0;
+      font-size: 0.75rem;
+      line-height: 1.25rem;
+
+      & + div {
+        background: var(--boat-hair) top / 100% 1px;
+      }
+      & > span {
+        grid-area: 1 / 1;
+      }
+      & > span:last-child {
+        justify-self: end;
+      }
+      & > span:first-child {
+        isolation: isolate;
+        position: relative;
+        font-family: "Boat Hide", var(--boat-font);
+        font-size: 0.8125rem;
+        text-rendering: geometricPrecision;
+        color: var(--foreground);
+
+        &::first-letter {
+          float: left;
+          margin: var(--boat-bar-top) -300% 0 var(--boat-bar-left);
+          padding: 3px 0;
+          border-radius: 3px;
+          font: var(--boat-bar-width) / 0 "Boat Bar";
+          background: var(--boat-bar);
+        }
+        &::after {
+          content: "";
+          position: absolute;
+          z-index: -1;
+          inset: var(--boat-bar-top) auto auto var(--boat-bar-left);
+          width: var(--boat-bar-width);
+          height: 6px;
+          border-radius: 3px;
+          background: var(--boat-track);
+        }
+      }
+    }
+  }
+
+  /* Limits not read: warnings, then every account in one list. */
+  &:not(:has(> div > div)) > h2 + div ~ div {
+    padding: 0.5rem 1rem;
+    border-inline: var(--boat-line);
+    background: var(--boat-hair) center top / calc(100% - 2rem) 1px;
+
+    h2 + div + & {
+      margin-top: 0.75rem !important;
+      border-top: var(--boat-line);
+      border-radius: var(--boat-radius) var(--boat-radius) 0 0;
+      background: none;
+    }
+    &:last-child {
+      border-bottom: var(--boat-line);
+      border-end-start-radius: var(--boat-radius);
+      border-end-end-radius: var(--boat-radius);
+    }
+  }
+
+  @media (width > 40rem) {
+    /* The left column holds a card's title, and the other two its rows. */
+    &:has(> div > div) {
+      display: grid;
+      grid-template-columns: calc(var(--boat-names) + 1rem + 1px) minmax(0, 1fr) minmax(0, 1fr);
+    }
+    & > :nth-child(1 of :has(> div)) {
+      grid-template-columns: var(--boat-names) minmax(0, 1fr);
+
+      & > h3 {
+        padding-right: 1.5rem;
+      }
+      & > div {
+        grid-area: 1 / 2 / span 2;
+        align-self: center;
+      }
+    }
+    & > :nth-child(n + 2 of :has(> div)) {
+      --boat-bar-top: 7px;
+      --boat-bar-left: calc(100% + 1rem);
+      --boat-bar-width: 7rem;
+      grid-template-columns: var(--boat-names) minmax(0, 1fr);
+
+      & > div > span:first-child {
+        margin-right: 12.25rem;
+      }
+    }
+    & > :nth-child(1 of :has(> div)) + :has(> div) > div {
+      padding-top: 0.5rem; /* level with the count */
+    }
+    & > :nth-last-child(1 of :not(:has(> div))) ~ div {
+      padding-block: 0.5rem;
+
+      & > h3 {
+        grid-row: span 30;
+        padding-top: 0.375rem;
+      }
+    }
+
+    /* A count beside its lists draws the card's border around both. */
+    & > :nth-child(1 of :has(> div)) + div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + :has(> div) + div {
+      position: relative;
+      margin-top: 0.75rem !important;
+      padding: calc(0.875rem + 1px) 1.5rem calc(0.875rem + 1px) calc(1rem + 1px);
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 100cqw;
+        border: var(--boat-line);
+        border-radius: var(--boat-radius);
+        pointer-events: none;
+      }
+    }
+    & > :nth-child(1 of :has(> div)) + div + :has(> div) {
+      grid-column: 2 / -1;
+      margin-top: 0.75rem !important;
+      padding: 1.375rem calc(1rem + 1px) 0.5rem 0;
+
+      & > h3 {
+        columns: 2;
+        column-gap: 0;
+        margin-right: calc(-1rem - 1px) !important; /* in line with the CI lists */
+      }
+      & > div {
+        margin-top: 0.5rem !important;
+        background: var(--boat-hair) top / 100% 1px;
+      }
+    }
+    & > :nth-child(1 of :has(> div)) + div + div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + :has(> div) + div {
+      grid-row: span 30;
+
+      & ~ div:not(:has(> div)) {
+        padding: 0.5rem 1.5rem 0.5rem 0;
+      }
+      /* The first two lists start level with the count. */
+      & + div:not(:nth-last-child(1 of :not(:has(> div)))),
+      & + div:not(:has(> div)) + div:not(:has(> div), :nth-last-child(1 of :not(:has(> div)))) {
+        margin-top: 0.75rem !important;
+        padding-top: 1.375rem;
+      }
+      & ~ :nth-last-child(1 of :not(:has(> div))) {
+        grid-column: 2 / -1;
+        margin-right: calc(1rem + 1px) !important;
+        padding: 0.625rem 0 0.875rem;
+        background: var(--boat-hair) top / 100% 1px;
+      }
+      & + :nth-last-child(1 of :not(:has(> div))) {
+        margin-top: 0.75rem !important;
+        padding-top: 1.5rem;
+        background: none;
+      }
+    }
+  }
+
+  /* Narrow window: one column, and bars take the full width. */
+  @media (width <= 40rem) {
+    & > :nth-child(1 of :has(> div)) {
+      grid-template-columns: minmax(0, 1fr);
+
+      & > div {
+        grid-area: 3 / 1;
+        margin-top: 0.75rem !important;
+      }
+    }
+    & > :nth-child(n + 2 of :has(> div)) {
+      --boat-bar-top: 1.5rem;
+      --boat-bar-left: 0px;
+      --boat-bar-width: 100cqi;
+      grid-template-columns: minmax(0, 1fr);
+
+      & > div {
+        padding-bottom: 1rem;
+      }
+      & > div:last-child {
+        padding-bottom: 0.625rem;
+      }
+    }
+
+    /* A count, its lists, and the line after them are the pieces of one card. */
+    & > :nth-child(1 of :has(> div)) ~ div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + :has(> div) {
+      padding: 0.5rem 1rem;
+      border-inline: var(--boat-line);
+      background: var(--boat-hair) center top / calc(100% - 2rem) 1px;
+    }
+    & > :nth-child(1 of :has(> div)) + div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + div:not(:has(> div)),
+    & > :nth-child(1 of :has(> div)) + div + :has(> div) + div {
+      margin-top: 0.75rem !important;
+      padding-top: 0.875rem;
+      border-top: var(--boat-line);
+      border-radius: var(--boat-radius) var(--boat-radius) 0 0;
+      background: none;
+    }
+    & > :nth-child(1 of :has(> div)) + div + :has(> div),
+    & > :nth-child(1 of :has(> div)) ~ :nth-last-child(1 of :not(:has(> div))) {
+      padding-bottom: 0.875rem;
+      border-bottom: var(--boat-line);
+      border-end-start-radius: var(--boat-radius);
+      border-end-end-radius: var(--boat-radius);
+    }
+  }
+}
