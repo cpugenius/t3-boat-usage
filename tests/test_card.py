@@ -478,7 +478,7 @@ class InstallTest(unittest.TestCase):
         (self.checkout / "lib/card.py").write_text("")
         self.stub("boat")
         self.stub("systemctl")
-        self.stub("launchctl")
+        self.stub("launchctl", '[ "$1" != print ]')  # `print` fails when launchd does not have the job
         (self.home / "answer.json").write_text(json.dumps({"accounts": [{"label": "▸ $19.00\ncredit left · é"}]}))  # escaped, as the listener sends it
         self.stub("curl", f"cat '{self.home}/answer.json'")
 
@@ -492,6 +492,7 @@ class InstallTest(unittest.TestCase):
         env = dict(os.environ, HOME=str(self.home), LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0",
                    PATH=f"{self.home / 'stub'}:{os.environ['PATH']}")
         env.pop("T3CODE_HOME", None)
+        env.pop("T3_BOAT_PORT", None)
         done = subprocess.run([str(self.checkout / "t3-boat-usage"), command], env=env, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(done.returncode, int(fails), done.stderr)
         return done.stderr if fails else done.stdout
@@ -549,6 +550,23 @@ class InstallTest(unittest.TestCase):
         socket_file.write_text("")
         self.assertIn("systemd did not stop the listener", self.run_t3("remove", fails=True))
         self.assertTrue(socket_file.exists())
+        socket_file.unlink()
+        service_file = socket_file.with_name("t3-boat-usage@.service")
+        service_file.write_text("")
+        self.run_t3("remove")
+        self.assertFalse(service_file.exists())
+
+    def test_remove_says_when_launchd_keeps_the_listener(self):
+        self.stub("uname", "echo Darwin")
+        self.run_t3()
+        plist = self.home / "Library/LaunchAgents/t3-boat-usage.plist"
+        self.stub("launchctl", '[ "$1" = print ]')
+        self.assertIn("launchd did not stop the listener", self.run_t3("remove", fails=True))
+        self.assertTrue(plist.exists())
+        self.stub("launchctl", "exit 1")
+        self.run_t3("remove")
+        self.run_t3("remove")
+        self.assertFalse(plist.exists())
 
     def test_t3_without_a_settings_file_gets_one(self):
         self.settings.unlink()

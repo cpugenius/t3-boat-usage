@@ -208,11 +208,14 @@ case "$1" in
     t3_style ""
     if [ "$(uname -s)" = Darwin ]; then
       launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+      ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || fail "launchd did not stop the listener, so $PLIST is still there."
       rm -f "${PLIST:?}"
-    elif [ -e "$UNITS/$LABEL.socket" ]; then
-      systemctl --user disable --now --quiet "$LABEL.socket" || fail "systemd did not stop the listener, so its files are still in $UNITS."
+    else
+      if [ -e "$UNITS/$LABEL.socket" ]; then
+        systemctl --user disable --now --quiet "$LABEL.socket" || fail "systemd did not stop the listener, so its files are still in $UNITS."
+      fi
       rm -f "${UNITS:?}/${LABEL:?}.socket" "${UNITS:?}/${LABEL:?}@.service"
-      systemctl --user daemon-reload
+      systemctl --user daemon-reload 2>/dev/null || true
     fi
     echo "The listener is gone."
     ;;
