@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "lib"))
 import card  # noqa: E402
 
+card.SQUARES_FILE = os.devnull  # the folder's own file may set another length
+
 os.environ["TZ"] = "UTC"
 time.tzset()
 
@@ -305,6 +307,21 @@ class BuildTests(unittest.TestCase):
         for problem in ("bx_ill (web-tests) is degraded", "bx_open (open, default, $0.036/h) has auto-stop disabled"):
             self.assertTrue(any(line.startswith("\u26a0") and problem in line for line in shown), problem)
 
+    def test_a_warning_marks_only_the_vm_it_names(self):
+        vms = [dict(VM, id=None, name="no id"), dict(VM, id="bx_1", name="fine"), dict(VM, id="bx_12", name="ill", state="error")]
+        shown = lines(self.build(raw(sandboxes={"sandboxes": vms})))
+        self.assertIn("in error state: unknown error", shown[0])
+        self.assertIn("\U0001f7e2 no id · until Fri 02:29", shown)
+        self.assertIn("\U0001f7e2 fine · until Fri 02:29", shown)
+
+    def test_without_windows_all_warnings_are_one_account(self):
+        payload = raw(sandboxes={"sandboxes": [dict(VM, archiveAfter=None)]})
+        del payload["limits"]
+        answer = self.build(payload, {"limits": "timed out after 8s"})
+        self.assertEqual([a["id"] for a in answer["accounts"][:2]], ["note-0", "credit"])
+        self.assertEqual(lines(answer)[0], "\u26a0\ufe0f Could not read Boat limits: timed out after 8s.")
+        self.assertIn("has auto-stop disabled", lines(answer)[1])
+
     def test_the_next_vm_to_stop_is_first(self):
         late = dict(VM, id="bx_late", name="late", archiveAfter="2026-12-25T04:00:00Z")
         shown = lines(self.build(raw(sandboxes={"sandboxes": [late, VM]})))
@@ -404,6 +421,24 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(lines(answer)[0], "\u26a0\ufe0f Could not read Boat limits: boom.")
 
 
+    def test_finds_the_boat_command_that_install_found(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tool = Path(folder, "boat")
+            tool.write_text("#!/bin/sh\n")
+            tool.chmod(0o755)
+            for where, found in ((str(tool), str(tool)), (folder + "/gone", None), ("", None)):
+                with mock.patch.dict(os.environ, {"T3_BOAT_BIN": where, "PATH": "/nowhere", "HOME": folder}), \
+                        mock.patch.object(card.boat.os.path, "isfile", return_value=False):
+                    self.assertEqual(card.boat.find_boat_binary(), found)
+
+    def test_reads_utf8_in_any_locale_and_survives_bad_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tool = Path(folder, "boat")
+            tool.write_bytes(b"#!/bin/sh\ncat <<'EOF'\n{\"name\": \"caf\xc3\xa9 \xff\"}\nEOF\n")
+            tool.chmod(0o755)
+            self.assertEqual(card.boat.run_boat_json(str(tool), ["list"], 8), ({"name": "caf\u00e9 \ufffd"}, None))
+
+
 class HandlerTests(unittest.TestCase):
     def ask(self, path, host="127.0.0.1:8791"):
         client, server = socket.socketpair()
@@ -441,6 +476,7 @@ class InstallTest(unittest.TestCase):
         self.css = self.checkout / "lib/card.css"
         self.css.write_text("section { color: red }\n")
         (self.checkout / "lib/card.py").write_text("")
+        self.stub("boat")
         self.stub("systemctl")
         self.stub("launchctl")
         (self.home / "answer.json").write_text(json.dumps({"accounts": [{"label": "▸ $19.00\ncredit left · é"}]}))  # escaped, as the listener sends it
@@ -452,13 +488,13 @@ class InstallTest(unittest.TestCase):
         path.write_text(f"#!/bin/sh\n{body}\n")
         path.chmod(0o755)
 
-    def run_t3(self, command="install"):
+    def run_t3(self, command="install", fails=False):
         env = dict(os.environ, HOME=str(self.home), LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0",
                    PATH=f"{self.home / 'stub'}:{os.environ['PATH']}")
         env.pop("T3CODE_HOME", None)
         done = subprocess.run([str(self.checkout / "t3-boat-usage"), command], env=env, capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        return done.stdout
+        self.assertEqual(done.returncode, int(fails), done.stderr)
+        return done.stderr if fails else done.stdout
 
     def theme(self, name, theme, end=""):
         path = self.themes / f"{name}.json"
@@ -493,11 +529,26 @@ class InstallTest(unittest.TestCase):
         self.run_t3()
         service = (self.home / ".config/systemd/user/t3-boat-usage@.service").read_text()
         self.assertIn('/my 100%% $$HOME/lib/card.py"\n', service)
+        self.assertIn(f'env "T3_BOAT_BIN={self.home}/stub/boat" "/', service)
         self.stub("uname", "echo Darwin")
         self.run_t3()
         plist = plistlib.loads((self.home / "Library/LaunchAgents/t3-boat-usage.plist").read_bytes())
         self.assertEqual(Path(plist["ProgramArguments"][-1]).resolve(), (self.checkout / "lib/card.py").resolve())
+        self.assertEqual(plist["EnvironmentVariables"], {"T3_BOAT_BIN": f"{self.home}/stub/boat"})
         self.assertEqual(plist["Sockets"]["Listeners"], {"SockNodeName": "127.0.0.1", "SockServiceName": "8791"})
+
+    def test_remove_without_systemd(self):
+        self.stub("uname", "echo Linux")
+        self.stub("systemctl", "echo no bus >&2; exit 1")
+        path = self.theme("mine", {"name": "Mine"})
+        self.run_t3("style")
+        self.assertIn("The listener is gone", self.run_t3("remove"))  # there never was one
+        self.assertEqual(self.css_of(path), "")
+        socket_file = self.home / ".config/systemd/user/t3-boat-usage.socket"
+        socket_file.parent.mkdir(parents=True)
+        socket_file.write_text("")
+        self.assertIn("systemd did not stop the listener", self.run_t3("remove", fails=True))
+        self.assertTrue(socket_file.exists())
 
     def test_t3_without_a_settings_file_gets_one(self):
         self.settings.unlink()
@@ -516,7 +567,7 @@ class InstallTest(unittest.TestCase):
         self.assertTrue(self.settings.is_symlink())
         self.assertIn("boat", json.loads(real.read_text())["usageLimitSources"])
         self.assertIn("section", self.css_of(mine))
-        self.assertIn("Removed the listener", self.run_t3("remove"))
+        self.assertIn("The listener is gone", self.run_t3("remove"))
         self.assertEqual(self.css_of(mine), "")
 
     def test_style_keeps_the_themes_own_css_and_is_replaced_not_repeated(self):

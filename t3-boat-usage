@@ -136,12 +136,13 @@ PY
 
 listen_launchd() {
   mkdir -p "$(dirname "$PLIST")"
-  python3 - "$PLIST" "$LABEL" "$(command -v python3)" "$ROOT/lib/card.py" "$PORT" <<'PY'
+  python3 - "$PLIST" "$LABEL" "$(command -v python3)" "$ROOT/lib/card.py" "$PORT" "$(command -v boat || true)" <<'PY'
 import plistlib, sys
-path, label, python, script, port = sys.argv[1:]
+path, label, python, script, port, boat = sys.argv[1:]
 with open(path, "wb") as f:
     plistlib.dump({
         "Label": label,
+        "EnvironmentVariables": {"T3_BOAT_BIN": boat},
         "ProgramArguments": [python, "-B", script],
         "Sockets": {"Listeners": {"SockNodeName": "127.0.0.1", "SockServiceName": port}},
         "inetdCompatibility": {"Wait": False},
@@ -156,7 +157,8 @@ systemd_quote() { # in a command, systemd gives \, ", %, and $ a meaning
 }
 
 listen_systemd() {
-  local python script
+  local boat python script
+  boat=$(systemd_quote "T3_BOAT_BIN=$(command -v boat || true)")
   python=$(systemd_quote "$(command -v python3)")
   script=$(systemd_quote "$ROOT/lib/card.py")
   mkdir -p "$UNITS"
@@ -180,7 +182,7 @@ Description=Boat usage for T3 Code's Limits page (one request)
 CollectMode=inactive-or-failed
 
 [Service]
-ExecStart=/usr/bin/env $python -B $script
+ExecStart=/usr/bin/env $boat $python -B $script
 StandardInput=socket
 StandardOutput=journal
 StandardError=journal
@@ -207,12 +209,12 @@ case "$1" in
     if [ "$(uname -s)" = Darwin ]; then
       launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
       rm -f "${PLIST:?}"
-    else
-      systemctl --user disable --now "$LABEL.socket" 2>/dev/null || true
+    elif [ -e "$UNITS/$LABEL.socket" ]; then
+      systemctl --user disable --now --quiet "$LABEL.socket" || fail "systemd did not stop the listener, so its files are still in $UNITS."
       rm -f "${UNITS:?}/${LABEL:?}.socket" "${UNITS:?}/${LABEL:?}@.service"
       systemctl --user daemon-reload
     fi
-    echo "Removed the listener."
+    echo "The listener is gone."
     ;;
   install)
     [[ "$PORT" =~ ^[0-9]+$ ]] || fail "T3_BOAT_PORT must be a number."

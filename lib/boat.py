@@ -24,8 +24,8 @@ ACTIVE_STATES = {"init", "provisioning", "provisioned", "cloning", "ready", "idl
 
 
 def find_boat_binary() -> str | None:
-    """Locate the boat CLI binary even in non-interactive shells."""
-    found = shutil.which("boat")
+    """Locate the boat command. A service gets a short PATH, so `install` passes on the place it found."""
+    found = shutil.which(os.environ.get("T3_BOAT_BIN") or "boat") or shutil.which("boat")
     if found:
         return found
     home = os.path.expanduser("~")
@@ -59,7 +59,7 @@ def run_boat_json(binary: str, args: list[str], timeout: int) -> tuple[Any | Non
     """Run `boat --no-update <args> --json` and parse JSON output."""
     cmd = [binary, "--no-update", *args, "--json"]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         return None, f"timed out after {timeout}s running {' '.join(args)}"
     except OSError as exc:

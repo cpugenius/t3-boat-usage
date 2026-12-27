@@ -48,7 +48,7 @@ Install it on one machine only. T3's Limits page combines every connected machin
 
 T3's phone app draws sources like this one as plain text, and takes no css. So the text carries its own bar and dots there. This picture is a drawing made to match the app, not a screenshot.
 
-The bar is 15 squares long, which fits small iPhones. T3 does not say how wide your phone is, so on a bigger one you can make it longer. This fills mine:
+The bar is 15 squares long, to fit small iPhones. T3 does not say how wide your phone is, so if the bar stops short of the right edge on yours, make it longer:
 
 ```bash
 echo 19 > phone-squares

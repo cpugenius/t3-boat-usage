@@ -208,7 +208,7 @@ def _vm_accounts(raw: dict[str, Any], report: dict[str, Any], now: dt.datetime, 
             continue
         source = by_id.get(vm["id"], {})
         stops_at = boat.parse_iso(source.get("archiveAfter") or source.get("autoStopAt"))
-        problem = not stops_at or vm["id"] in warned
+        problem = not stops_at or f"sandbox {vm['id']} (" in warned
         key = (vm["id"],) if problem else (vm["name"], vm["type"], vm["hourlyRate"], _clock(stops_at, now))
         groups.setdefault(key, []).append(dict(vm, stops_at=stops_at, problem=problem))
     soonest = sorted(groups.values(), key=lambda vms: vms[0]["stops_at"] or now)
@@ -277,7 +277,7 @@ def build(raw: dict[str, Any], errors: dict[str, str], now: dt.datetime | None =
     T3's phone app shows each label in white and each window as a grey row, so this must read well as plain
     text. lib/card.css sees only structure, so the order is fixed: a line per warning, credit, the VM
     count and list, the CI count and lists, the 7-day line, "Almost used up", and the limits. Without the credit
-    or "VMs at once", no account keeps a window: rows become lines, and the css draws one plain list."""
+    or "VMs at once", no account keeps a window: rows become lines, all warnings are one account, and the css draws one plain list."""
     now = now or dt.datetime.now(dt.timezone.utc)
     report = boat.evaluate(
         sandboxes_raw=raw.get("sandboxes"),
@@ -301,7 +301,10 @@ def build(raw: dict[str, Any], errors: dict[str, str], now: dt.datetime | None =
             if "limits" not in errors:
                 notes.append("Boat's limits did not include the plan credit or the VM limit.")
     # The sign is for the phone. The css draws its own.
-    warnings = [_account(f"note-{n}", f"{SIGN} " + _text(_cut(note, NOTE_CHARS))) for n, note in enumerate(notes)]
+    labels = [_text(_cut(note, NOTE_CHARS)) for note in notes]
+    if labels and not any(account["windows"] for account in accounts):  # then the css finds only one warning
+        labels = [("\n" + INDENT).join(labels)]
+    warnings = [_account(f"note-{n}", f"{SIGN} {label}") for n, label in enumerate(labels)]
     return {"version": 1, "accounts": warnings + accounts}
 
 
