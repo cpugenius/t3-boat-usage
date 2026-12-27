@@ -41,7 +41,9 @@ INDENT = "      \u2009"  # as wide as a dot. A browser drops plain spaces at the
 BLANK = "\u2800"  # an empty character that T3 does not trim, unlike a space
 UNDER = BLANK + "\u2003"  # an indent as wide, for a label that starts with it
 BLUE, ORANGE = "\U0001f7e6", "\U0001f7e7"  # squares, the only colored bar that plain text allows
-SQUARES = 15  # in a full bar. More could wrap on a phone 402 points wide.
+SQUARES = 15  # in a full bar on the phone, unless the file below says otherwise. This fits small iPhones.
+SQUARES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "phone-squares")
+LINES_PER_SQUARE = 1.54  # how many characters of the thin line are as wide as a square, on an iPhone
 CALLS = {
     "sandboxes": ["list", "--filter", "re"],
     "limits": ["limits", "--all"],
@@ -90,17 +92,27 @@ def _bar(percent: float, letter: str = BLANK) -> str:
     return letter + chr(0xE0100 + round(max(0.0, min(100.0, percent))))
 
 
-def _phone_bar(left: float, month: float | None, low: bool) -> str:
+def _squares() -> int:
+    try:
+        with open(SQUARES_FILE, encoding="utf-8") as f:
+            return max(5, min(40, int(f.read())))
+    except (OSError, ValueError):
+        return SQUARES
+
+
+def _phone_bar(left: float, month: float | None, low: bool, size: int) -> str:
     """The credit bar on the phone: squares for what is left, a thin line for the rest, and a tick for the share of
-    the month that is left. Three characters of the line are as wide as two squares."""
-    full = max(round(left / 100 * SQUARES), 1 if left > 0 else 0)
-    squares, line = [ORANGE if low else BLUE] * full, ["\u2500"] * round(1.5 * (SQUARES - full))
-    if month is not None:
-        tick = month / 100 * SQUARES
-        if round(tick) < full or not line:
-            squares.insert(round(tick), "\u2503")
-        else:
-            line[min(round(1.5 * max(tick - full, 0)), len(line) - 1)] = "\u2542"
+    the month that is left. It is never wider than `size` squares and a tick, which is as wide as one character of
+    the line."""
+    full = max(round(left / 100 * size), 1 if left > 0 else 0)
+    squares, line = [ORANGE if low else BLUE] * full, []
+    in_squares = month is not None and (round(month / 100 * size) < full or full == size)
+    if full < size:
+        line = ["\u2500"] * int(LINES_PER_SQUARE * (size - full) + (0 if in_squares else 1))
+    if in_squares:
+        squares.insert(round(month / 100 * size), "\u2503")
+    elif month is not None:
+        line[min(round(LINES_PER_SQUARE * max(month / 100 * size - full, 0)), len(line) - 1)] = "\u2542"
     return "".join(squares + line)
 
 
@@ -149,7 +161,7 @@ def _credit_account(limits: dict[str, Any], credit: dict[str, Any], low: bool, n
     windows = [_window("plan", "monthly", name, 100.0 - left, resets)]
     if low and month is not None:
         windows.append(_window("month", "monthly", _text("Plan month"), 100.0 - month))
-    return _account("credit", _text(f"${dollars_left:.2f}", details) + "\n" + _phone_bar(left, month, low), windows)
+    return _account("credit", _text(f"${dollars_left:.2f}", details) + "\n" + _phone_bar(left, month, low, _squares()), windows)
 
 
 def _limit_window(id_: str, name: str, used: Any, total: Any) -> dict[str, Any] | None:

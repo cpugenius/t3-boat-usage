@@ -193,19 +193,33 @@ class BuildTests(unittest.TestCase):
     def test_the_phones_bar_has_a_tick_at_the_pace(self):
         for left, month, low, bar in (
             (62, 51, False, BLUE * 8 + "\u2503" + BLUE + "\u2500" * 9),
-            (16, 76, True, ORANGE * 2 + "\u2500" * 14 + "\u2542" + "\u2500" * 5),
-            (1, 50, True, ORANGE + "\u2500" * 10 + "\u2542" + "\u2500" * 10),
-            (0, 0, True, "\u2542" + "\u2500" * 21),
+            (16, 76, True, ORANGE * 2 + "\u2500" * 14 + "\u2542" + "\u2500" * 6),
+            (1, 50, True, ORANGE + "\u2500" * 10 + "\u2542" + "\u2500" * 11),
+            (0, 0, True, "\u2542" + "\u2500" * 23),
             (100, 100, False, BLUE * 15 + "\u2503"),
+            (100, 40, False, BLUE * 6 + "\u2503" + BLUE * 9),
             (40, None, False, BLUE * 6 + "\u2500" * 14),
         ):
             with self.subTest(left=left, month=month):
-                self.assertEqual(card._phone_bar(left, month, low), bar)
-        for left in range(101):  # it never outgrows the 332 points in a card on a phone 402 points wide
-            for month in range(101):
-                bar = card._phone_bar(left, month, False)
-                self.assertEqual(sum(c in "\u2503\u2542" for c in bar), 1)
-                self.assertLessEqual(sum(20 if c == BLUE else 13.3 for c in bar), 332)
+                self.assertEqual(card._phone_bar(left, month, low, 15), bar)
+        # Widths in pixels from a screenshot of a phone whose card is 773 wide inside, where 19 squares fit.
+        for size, room in ((15, 610), (19, 773)):
+            for left in range(101):
+                for month in (None, *range(101)):
+                    bar = card._phone_bar(left, month, False, size)
+                    self.assertEqual(sum(c in "\u2503\u2542" for c in bar), month is not None)
+                    width = sum(38.93 if c == BLUE else 25.3 for c in bar)
+                    self.assertTrue(room - 40 < width <= room, (size, left, month, width))
+
+    def test_a_file_sets_how_long_the_phones_bar_is(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(card, "SQUARES_FILE", os.path.join(folder, "phone-squares")):
+            self.assertEqual(card._squares(), 15)
+            for content, squares in (("19\n", 19), ("", 15), ("wide", 15), ("0", 5), ("999", 40)):
+                Path(card.SQUARES_FILE).write_text(content)
+                self.assertEqual(card._squares(), squares)
+            Path(card.SQUARES_FILE).write_text("19")
+            limits = dict(LIMITS, planIncluded=dict(LIMITS["planIncluded"], vmHoursRemaining=555.56))
+            self.assertEqual(lines(self.build(raw(limits=limits)))[1], BLUE * 19 + "\u2503")
 
     def test_a_bar_is_two_characters_that_the_font_knows(self):
         self.assertEqual([card._bar(n) for n in (-5, 0, 62.4, 100, 120)], ["\u2800" + chr(0xE0100 + n) for n in (0, 0, 62, 100, 100)])
@@ -354,7 +368,7 @@ class BuildTests(unittest.TestCase):
     def test_used_up_plan_and_wallet(self):
         limits = dict(LIMITS, planIncluded=dict(LIMITS["planIncluded"], vmHoursRemaining=0), wallet={"balanceDollars": 12.5})
         shown = lines(self.build(raw(limits=limits)))
-        self.assertEqual(shown[:3], ["$0.00 of $20.00 credit left · wallet $12.50", "\u2500" * 21 + "\u2542", "Ahead of pace | 0% left"])
+        self.assertEqual(shown[:3], ["$0.00 of $20.00 credit left · wallet $12.50", "\u2500" * 23 + "\u2542", "Ahead of pace | 0% left"])
 
     def test_odd_names_do_not_break_the_answer(self):
         jobs = [dict(JOB, id=str(n), jobName=name, queuedAt=None, runStartedAt=None) for n, name in enumerate(("build\ufeff", " "))]
