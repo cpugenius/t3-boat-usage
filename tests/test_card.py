@@ -631,6 +631,28 @@ class InstallTest(unittest.TestCase):
         self.run_t3("remove")
         self.assertEqual([path.read_bytes() for path in paths], before)
 
+    def test_a_machine_without_a_theme_gets_one_and_remove_deletes_it(self):
+        self.themes.rmdir()
+        self.assertIn('Choose "T3 Code + Boat"', self.run_t3("style"))
+        path = self.themes / "t3-boat-usage.json"
+        self.assertIn("section { color: red }", self.css_of(path))
+        self.assertTrue(json.loads(path.read_text())["colors"])  # T3 ignores a theme without any
+        self.assertIn("no change", self.run_t3("style"))
+        self.run_t3("remove")
+        self.assertEqual(list(self.themes.parent.rglob("*t3-boat-usage*")), [])  # nor a backup
+
+    def test_remove_keeps_the_added_theme_if_you_changed_it(self):
+        self.run_t3("style")
+        path = self.themes / "t3-boat-usage.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), name="Mine")))
+        self.run_t3("remove")
+        self.assertEqual((json.loads(path.read_text())["name"], self.css_of(path)), ("Mine", ""))
+
+    def test_a_machine_with_a_theme_gets_no_other(self):
+        self.theme("mine", {"name": "Mine"})
+        self.run_t3("style")
+        self.assertEqual([path.name for path in self.themes.iterdir()], ["mine.json"])
+
     def test_unreadable_or_full_themes_are_left_alone(self):
         full = self.theme("full", {"name": "Full", "css": "x" * 99_990})
         broken = self.themes / "broken.json"

@@ -12,7 +12,7 @@ The names in these pictures are made up.
 - Linux with systemd, or macOS.
 - Python 3.9 or newer. There is nothing else to install.
 - The `boat` command, signed in with `boat login`. A key made with `boat api-key create <name> --preset ci` can also read everything the card shows.
-- One of your own T3 themes, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version.
+- A T3 theme that is not built in, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version. If you have no theme of your own, `install` adds one in T3's own colors, "T3 Code + Boat". Choose it under **Settings > Appearance**.
 
 ## Install
 
@@ -64,7 +64,7 @@ T3 Code can poll an "HTTP quota source", a local address that answers with perce
 
 1. systemd or launchd listens on `127.0.0.1:8791`. Each request starts `lib/card.py`, which runs five read-only `boat` commands, answers, and exits. Nothing keeps running in between.
 2. T3's `settings.json` gets a usage source named `boat`. The script saves a backup next to the file first.
-3. Your own T3 themes get `lib/card.css`, between two marker comments. The script backs up each theme the first time. `remove` takes the css out again.
+3. Your own T3 themes get `lib/card.css`, between two marker comments. The script backs up each theme the first time. `remove` takes the css out again, and deletes the theme that `install` added unless you changed it.
 
 T3 polls every 5 minutes by default, so a short CI job may never show as active.
 

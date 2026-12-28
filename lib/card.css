@@ -373,6 +373,10 @@ section.rounded-xl.border.p-4:has(> div.space-y-1 > h3) {
         columns: 2;
         column-gap: 0;
         margin-right: calc(-1rem - 1px) !important; /* in line with the CI lists */
+
+        @container (width > 76rem) {
+          columns: 4; /* two for each CI list, so still in line */
+        }
       }
       & > div {
         margin-top: 0.5rem !important;

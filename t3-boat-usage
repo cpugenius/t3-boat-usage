@@ -73,6 +73,10 @@ themes, css_file = sys.argv[1:]
 START = "/* t3-boat-usage: start. ./t3-boat-usage replaces everything from here to the end line. */"
 END = "/* t3-boat-usage: end */"
 MAX_CSS = 100_000  # T3 refuses a theme with more
+# The theme for a machine that has none. T3 ignores a theme without any color, and fills in the rest from its own.
+OWN = {"version": 1, "name": "T3 Code + Boat", "appearance": "dark", "colors": {"canvas": "#000000"},
+       "variants": {"light": {"canvas": "#fcfcfc"}}}
+own_path = os.path.join(themes, "t3-boat-usage.json")
 FAMILY = r"""(?:"[^"\\\n]*"|'[^'\\\n]*'|var\(--[\w-]+\)|-?[A-Za-z_][\w-]*(?:\s+-?[A-Za-z_][\w-]*)*)"""
 def body_font(css):
     """The font-family that a theme's last top-level `body` rule sets, or T3's own font. It accepts only a plain
@@ -98,8 +102,14 @@ if css_file:
     with open(css_file, encoding="utf-8") as f:
         block = "\n" + START + "\n" + f.read().strip() + "\n" + END
 paths = sorted(glob.glob(os.path.join(glob.escape(themes), "*.json")))
-if block and not paths:
-    print("T3 themes: this machine has none of its own, and T3's built-in themes take no css, so the card stays plain text")
+made = block and not paths
+if made:
+    os.makedirs(themes, exist_ok=True)
+    with open(own_path, "w", encoding="utf-8") as f:
+        json.dump(OWN, f)
+    paths = [own_path]
+    print("T3 themes: this machine had none of its own, and T3's built-in themes take no css, so this adds one.\n"
+          "    Choose \"%s\" in T3 under Settings > Appearance, or the card stays plain text." % OWN["name"])
 for path in paths:
     name = os.path.basename(path)
     try:
@@ -122,7 +132,11 @@ for path in paths:
         theme["css"] = new
     else:
         theme.pop("css", None)
-    if rest == css:  # first time: keep the file as it was
+    if path == own_path and theme == OWN:  # `remove`, and you did not change the theme
+        os.remove(path)
+        print("T3 theme %s: removed" % name)
+        continue
+    if rest == css and not made:  # first time: keep the file as it was
         shutil.copy2(path, os.path.join(os.path.dirname(themes), name + ".bak-t3-boat-usage-" + time.strftime("%Y%m%d%H%M%S")))
     target = os.path.realpath(path)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".t3-boat-usage.")
