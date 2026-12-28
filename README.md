@@ -12,7 +12,7 @@ The names in these pictures are made up.
 - Linux with systemd, or macOS.
 - Python 3.9 or newer. There is nothing else to install.
 - The `boat` command, signed in with `boat login`. A key made with `boat api-key create <name> --preset ci` can also read everything the card shows.
-- A T3 theme that is not built in, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version. If you have no theme of your own, `install` adds one in T3's own colors, "T3 Code + Boat". Choose it under **Settings > Appearance**.
+- A T3 theme that is not built in, if you want the look above. T3's built-in themes accept no css, so with those you get the plain text version. If you have no theme of your own, `install` adds one in T3 Code's colors, "T3 Code + Boat". Choose it under **Settings > Appearance**.
 
 ## Install
 

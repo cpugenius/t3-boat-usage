@@ -67,15 +67,15 @@ PY
 }
 
 t3_style() { # t3_style <css file, or empty to remove>
-  python3 - "$THEMES" "$1" <<'PY'
+  python3 - "$THEMES" "$ROOT/lib/theme.json" "$1" <<'PY'
 import glob, json, os, re, shutil, sys, tempfile, time
-themes, css_file = sys.argv[1:]
+themes, own_file, css_file = sys.argv[1:]
 START = "/* t3-boat-usage: start. ./t3-boat-usage replaces everything from here to the end line. */"
 END = "/* t3-boat-usage: end */"
 MAX_CSS = 100_000  # T3 refuses a theme with more
-# The theme for a machine that has none. T3 ignores a theme without any color, and fills in the rest from its own.
-OWN = {"version": 1, "name": "T3 Code + Boat", "appearance": "dark", "colors": {"canvas": "#000000"},
-       "variants": {"light": {"canvas": "#fcfcfc"}}}
+# The theme for a machine that has none. It names every color, because T3 fills in a missing one from T3 Chat's theme.
+with open(own_file, encoding="utf-8") as f:
+    OWN = json.load(f)
 own_path = os.path.join(themes, "t3-boat-usage.json")
 FAMILY = r"""(?:"[^"\\\n]*"|'[^'\\\n]*'|var\(--[\w-]+\)|-?[A-Za-z_][\w-]*(?:\s+-?[A-Za-z_][\w-]*)*)"""
 def body_font(css):

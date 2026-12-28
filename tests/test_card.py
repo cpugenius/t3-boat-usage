@@ -473,6 +473,7 @@ class InstallTest(unittest.TestCase):
         self.checkout = self.home / "my 100% $HOME"
         (self.checkout / "lib").mkdir(parents=True)
         shutil.copy2(ROOT / "t3-boat-usage", self.checkout)
+        shutil.copy2(ROOT / "lib/theme.json", self.checkout / "lib")
         self.css = self.checkout / "lib/card.css"
         self.css.write_text("section { color: red }\n")
         (self.checkout / "lib/card.py").write_text("")
@@ -636,7 +637,9 @@ class InstallTest(unittest.TestCase):
         self.assertIn('Choose "T3 Code + Boat"', self.run_t3("style"))
         path = self.themes / "t3-boat-usage.json"
         self.assertIn("section { color: red }", self.css_of(path))
-        self.assertTrue(json.loads(path.read_text())["colors"])  # T3 ignores a theme without any
+        theme = json.loads(path.read_text())
+        self.assertEqual(len(theme["colors"]), 61)  # T3 takes a missing color from its T3 Chat theme
+        self.assertEqual(theme["colors"].keys(), theme["variants"]["light"].keys())
         self.assertIn("no change", self.run_t3("style"))
         self.run_t3("remove")
         self.assertEqual(list(self.themes.parent.rglob("*t3-boat-usage*")), [])  # nor a backup
