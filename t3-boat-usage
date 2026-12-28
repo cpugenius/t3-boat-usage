@@ -51,7 +51,7 @@ if url:
     sources[service] = {"kind": "http", "label": name, "url": url, "enabled": True}
 else:
     sources.pop(service, None)
-if "boat" in sources and "instabox" in sources:
+if [name for name in sources if name in ("boat", "instabox")] == ["instabox", "boat"]:
     sources["instabox"] = sources.pop("instabox")  # T3 keeps this order, and lib/card.css expects Boat first
 if list(sources.items()) == before:
     print("T3 settings: no change")

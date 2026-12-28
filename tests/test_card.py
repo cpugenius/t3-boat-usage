@@ -537,7 +537,9 @@ class InstallTest(unittest.TestCase):
                 sources = json.loads(self.settings.read_text())["usageLimitSources"]
                 self.assertEqual([(name, source["url"][-10:]) for name, source in sources.items()],
                                  [("boat", "8791/quota"), ("instabox", "8792/quota")])
-                self.assertIn("T3 settings: no change", self.run_t3(service=["instabox"]))
+                self.settings.write_text(json.dumps({"usageLimitSources": dict(sources, hub={"kind": "cliproxy"})}))
+                self.assertIn("T3 settings: no change", self.run_t3(service=["instabox"]))  # it stays before the hub
+                self.settings.write_text(json.dumps({"usageLimitSources": sources}))
                 if system == "Linux":
                     service = (self.home / ".config/systemd/user/t3-instabox-usage@.service").read_text()
                     self.assertIn('/lib/instabox.py"\n', service)
