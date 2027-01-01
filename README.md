@@ -47,7 +47,7 @@ The same script can show your [Instabox](https://instabox.sh) account on a card 
 
 - **Credit** is the plan's monthly allowance and the credit you bought, together.
 - **VMs** with the same metadata share a line, so `create --meta job=web-tests` groups the VMs that a script starts.
-- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on.
+- **Starts** take the place of the CI jobs, with what you used this month and whether auto top-up is on. The day's starts reset at midnight UTC, and the line says in how many hours that is, and the time on the machine that runs the card. The hour and the minute work like Boat's.
 - **Warnings** also tell you when the included starts are used up and the next one costs money.
 
 ## How to read it
